@@ -28,4 +28,10 @@ All variants use a `/24` subnet. For AP mode, match the existing LAN, reserve th
 
 ## Documentation
 
-See the [documentation index](docs/README.md) for firmware files and checksums, network defaults, wireless/DFS, SQM, troubleshooting, diagnostics, and build details.
+| Page | Contents |
+| --- | --- |
+| [Firmware files and checksums](docs/firmware-files.md) | Artifact names, archive contents, and image verification on Linux and Windows |
+| [Configuration](docs/configuration.md) | AP/router defaults, WAN mapping, wireless/DFS, and SQM |
+| [Troubleshooting](docs/troubleshooting.md) | Failed defaults, management access, and boot retries |
+| [Diagnostics](docs/diagnostics.md) | Collect logs, SSH authentication, sensitive data, and saved-capture analysis |
+| [Building and validation](docs/building.md) | Upstream sources, locked revisions, build matrix, tests, and failure artifacts |
