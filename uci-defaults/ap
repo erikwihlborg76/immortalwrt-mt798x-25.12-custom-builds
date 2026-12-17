@@ -35,9 +35,9 @@ if [ -z "$wan_device" ] || [ -z "$lan_device" ] || [ -z "$lan_bridge_section" ] 
 	exit 1
 fi
 
-# OpenWrt 25.12 labels the Zyxel's former eth1 port as wan. Only migrate
-# the plain-device layout when the kernel confirms that rename.
-migrate_zyxel_wan=0
+# Resolve the Zyxel's former eth1 name when the kernel exposes it as wan.
+wan_port="$wan_device"
+legacy_wan_port=''
 legacy_device_section=''
 board="$(cat /tmp/sysinfo/board_name 2>/dev/null || true)"
 case "$board" in
@@ -52,8 +52,8 @@ case "$board" in
 			esac
 			case "$wan_device" in
 				eth1|wan)
-					wan_device='wan'
-					migrate_zyxel_wan=1
+					wan_port='wan'
+					legacy_wan_port='eth1'
 					legacy_device_section="$(find_device_section eth1 || true)"
 					if [ -n "$legacy_device_section" ] && [ -n "$(find_device_section wan || true)" ]; then
 						logger -t 99-custom 'Conflicting Zyxel eth1 and wan device sections require manual review; defaults were not applied'
@@ -65,9 +65,9 @@ case "$board" in
 		;;
 esac
 
-if [ ! -e "/sys/class/net/$wan_device" ] || [ "$wan_device" = "$lan_device" ] || \
-   [ -d "/sys/class/net/$wan_device/bridge" ]; then
-	logger -t 99-custom "WAN device '$wan_device' is missing or is a bridge; review VLAN/device mapping before applying defaults"
+if [ ! -e "/sys/class/net/$wan_port" ] || [ "$wan_port" = "$lan_device" ] || \
+   [ -d "/sys/class/net/$wan_port/bridge" ]; then
+	logger -t 99-custom "WAN device '$wan_port' is missing or is a bridge; review VLAN/device mapping before applying defaults"
 	exit 1
 fi
 
@@ -100,16 +100,34 @@ if [ "$ap_count" -eq 0 ]; then
 	logger -t 99-custom 'No Wi-Fi AP interface found; defaults were not applied'
 	exit 1
 fi
-if [ "$migrate_zyxel_wan" -eq 1 ]; then
-	uci set network.wan.device='wan' || exit 1
-	if [ "$wan6_device" = 'eth1' ]; then
-		uci set network.wan6.device='wan' || exit 1
+
+# Remove WAN membership left by an older AP image before applying the role.
+bridge_ports_option="network.$lan_bridge_section.ports"
+for port in $(uci -q get "$bridge_ports_option" || true); do
+	if [ "$port" = "$wan_port" ] || [ "$port" = "$legacy_wan_port" ]; then
+		uci del_list "$bridge_ports_option=$port" || exit 1
+		remaining_ports="$(uci -q get "$bridge_ports_option")" || exit 1
+		case " $remaining_ports " in
+			*[[:space:]]"$port"[[:space:]]*)
+				logger -t 99-custom "Could not remove WAN port '$port' from the LAN bridge"
+				exit 1
+				;;
+		esac
+	fi
+done
+
+if [ "$wan_device" != "$wan_port" ]; then
+	uci set "network.wan.device=$wan_port" || exit 1
+	logger -t 99-custom 'Migrated Zyxel WAN device from eth1 to wan'
+fi
+
+if [ -n "$legacy_wan_port" ]; then
+	if [ "$wan6_device" = "$legacy_wan_port" ]; then
+		uci set "network.wan6.device=$wan_port" || exit 1
 	fi
 	if [ -n "$legacy_device_section" ]; then
-		uci set "network.$legacy_device_section.name=wan" || exit 1
+		uci set "network.$legacy_device_section.name=$wan_port" || exit 1
 	fi
-	uci -q del_list "network.$lan_bridge_section.ports=eth1" || true
-	logger -t 99-custom 'Using Zyxel WAN device wan; removed legacy plain eth1 references'
 fi
 
 for option in \
@@ -142,13 +160,6 @@ fi
 
 if uci -q get network.wan6 >/dev/null; then
 	uci set network.wan6.disabled='1' || exit 1
-fi
-
-# Keep the WAN interface definitions so the router image can restore them, but
-# make the physical WAN port another member of the LAN bridge in AP mode.
-if [ -n "$wan_device" ] && [ -n "$lan_bridge_section" ]; then
-	uci -q del_list "network.$lan_bridge_section.ports=$wan_device" || true
-	uci add_list "network.$lan_bridge_section.ports=$wan_device" || exit 1
 fi
 
 uci set network.lan.proto='static' || exit 1

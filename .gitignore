@@ -1,3 +1,4 @@
 /logs/
+/upstream/
 .codex/
 __pycache__/

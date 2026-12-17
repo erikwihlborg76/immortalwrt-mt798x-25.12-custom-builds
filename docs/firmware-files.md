@@ -1,6 +1,6 @@
 # Firmware files and checksums
 
-[Documentation index](README.md)
+[Documentation index](../README.md#documentation)
 
 ## Images and archives
 
@@ -9,9 +9,9 @@
 | Zyxel EX5601-T0 with OpenWrt U-Boot layout | `zyxel_ex5601-t0-ubootmod` | `-squashfs-sysupgrade.itb` |
 | GL.iNet GL-MT3000 / Beryl AX | `glinet_gl-mt3000` | `-squashfs-sysupgrade.bin` |
 
-Each device is built as both `ap` and `router` on two LAN subnets: **eight artifacts per workflow run**. The four variants per device are listed in the [installation table](../README.md#installation).
+Each device is built as both `ap` and `router` on three LAN subnets, for **six variants per device and 12 firmware artifacts per successful workflow run**. The [installation table](../README.md#installation) lists the management addresses.
 
-Artifact names are `firmware-<profile>-<role>-<LAN-IP>-<YYYYMMDD>`. Successful runs also create a draft GitHub Release containing one ZIP per artifact, for example `firmware-glinet_gl-mt3000-ap-192.168.1.9-20261101.zip`.
+Artifact names are `firmware-<profile>-<role>-<LAN-IP>-<YYYYMMDD>`. Successful runs also create a draft GitHub Release containing one ZIP per firmware artifact, for example `firmware-glinet_gl-mt3000-ap-10.0.1.9-20261215.zip`.
 
 Each ZIP contains the device's sysupgrade image, `build.log`, the run's `source-lock.json` and `feeds.conf.lock`, and available metadata: `sha256sums`, `profiles.json`, `config.buildinfo`, `version.buildinfo`, and `feeds.buildinfo`. The source lock records the exact upstream and feed commits shared by all variants. The checksum list can also reference upstream outputs omitted from these minimal archives.
 

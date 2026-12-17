@@ -28,10 +28,12 @@ def git(*arguments, cwd=None):
     return result.stdout.strip()
 
 
-def checkout(repository, ref, destination):
+def checkout(repository, ref, destination, *, config=None):
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=False)
     git("init", "--quiet", str(destination))
+    for key, value in (config or {}).items():
+        git("-C", str(destination), "config", key, value)
     git("-C", str(destination), "remote", "add", "origin", repository)
     git("-C", str(destination), "fetch", "--quiet", "--depth=1", "--filter=blob:none", "origin", ref)
     commit = git("-C", str(destination), "rev-parse", "FETCH_HEAD")
@@ -106,8 +108,14 @@ def package_source(makefile):
 
 
 def create_lock(repository, ref, checkout_dir, output_dir):
-    commit = checkout(repository, ref, checkout_dir)
+    checkout(repository, ref, checkout_dir)
+    return create_lock_from_checkout(repository, ref, checkout_dir, output_dir)
+
+
+def create_lock_from_checkout(repository, ref, checkout_dir, output_dir):
+    """Resolve feeds for an existing checkout, without fetching upstream again."""
     upstream = Path(checkout_dir)
+    commit = git("rev-parse", "HEAD", cwd=upstream)
     feeds, pinned = pin_feeds((upstream / "feeds.conf.default").read_text(encoding="utf-8"))
     host_tools = {name: package_source((upstream / path).read_text(encoding="utf-8")) for name, path in HOST_PACKAGES.items()}
     lock = {
@@ -122,6 +130,37 @@ def create_lock(repository, ref, checkout_dir, output_dir):
     (output / "source-lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     (output / "feeds.conf").write_text(pinned, encoding="utf-8")
     return lock
+
+
+def load_lock(lock_path):
+    """Validate immutable inputs without contacting any repository."""
+    lock = json.loads(Path(lock_path).read_text(encoding="utf-8"))
+    if not isinstance(lock, dict) or lock.get("schema_version") != 1:
+        raise ValueError("Unsupported source-lock schema")
+    source = lock.get("upstream", {})
+    if not isinstance(source, dict) or not source.get("repository") or not COMMIT.fullmatch(str(source.get("commit", ""))):
+        raise ValueError("Source lock requires an upstream repository and full commit SHA")
+    source["commit"] = source["commit"].lower()
+    feeds = lock.get("feeds")
+    if not isinstance(feeds, list):
+        raise ValueError("Source lock requires a feeds list")
+    seen = set()
+    for feed in feeds:
+        if not isinstance(feed, dict) or feed.get("type") not in ("src-git", "src-git-full"):
+            raise ValueError("Source lock contains an unsupported feed")
+        name = feed.get("name", "")
+        if not isinstance(name, str) or not FEED_NAME.fullmatch(name) or name in seen:
+            raise ValueError("Source lock contains an invalid or duplicate feed name")
+        if not feed.get("repository") or not COMMIT.fullmatch(str(feed.get("commit", ""))):
+            raise ValueError("Locked feed requires a repository and full commit SHA: " + name)
+        feed["commit"] = feed["commit"].lower()
+        seen.add(name)
+    return lock
+
+
+def locked_feeds(lock):
+    """Render already resolved feed commits; never resolve moving references."""
+    return "".join("{type} {name} {repository}^{commit}\n".format(**feed) for feed in lock["feeds"])
 
 
 def verify_lock(lock_path, checkout_dir):

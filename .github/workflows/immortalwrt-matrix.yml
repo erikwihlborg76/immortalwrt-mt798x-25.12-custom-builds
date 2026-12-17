@@ -123,11 +123,10 @@ jobs:
           echo " - ap"
           echo " - router"
 
-          echo "LAN prefixes (/24):"
-          echo " - 10.0.0"
-          echo " - 192.168.1"
+          lan_prefixes='["10.0.0", "10.0.1", "10.0.2"]'
+          echo "LAN prefixes (/24): ${lan_prefixes}"
 
-          json=$(printf "{ \"profile\": [ %s ], \"variant\": [ \"ap\", \"router\" ], \"lan_prefix\": [ \"10.0.0\", \"192.168.1\" ] }" "$(IFS=,; echo "${configs[*]}")")
+          json=$(printf '{ "profile": [ %s ], "variant": [ "ap", "router" ], "lan_prefix": %s }' "$(IFS=,; echo "${configs[*]}")" "$lan_prefixes")
           echo "Generated matrix JSON: $json"
           echo "matrix=$json" >> "$GITHUB_OUTPUT"
 
@@ -243,7 +242,7 @@ jobs:
             exit 1
           fi
           case "${LAN_PREFIX}" in
-            10.0.0|192.168.1) ;;
+            10.0.0|10.0.1|10.0.2) ;;
             *)
               echo "Unsupported LAN prefix: ${LAN_PREFIX}"
               exit 1
@@ -445,16 +444,17 @@ jobs:
           - Upstream source: ${REPO_URL}@${upstream_sha} (branch ${BRANCH})
           - Source lock and exact feed revisions are included in each firmware archive.
 
-          Each device has four variants (all /24 networks):
+          Each device has an AP and a router build for each of these /24 networks:
 
-          | Variant | LAN / management address | AP gateway and DNS |
+          | LAN subnet | Router LAN / AP gateway and DNS | AP management address |
           | --- | --- | --- |
-          | ap-10.0.0.9 | 10.0.0.9 | 10.0.0.1 |
-          | ap-192.168.1.9 | 192.168.1.9 | 192.168.1.1 |
-          | router-10.0.0.1 | 10.0.0.1 | WAN supplies upstream connectivity |
-          | router-192.168.1.1 | 192.168.1.1 | WAN supplies upstream connectivity |
+          | 10.0.0.0/24 | 10.0.0.1 | 10.0.0.9 |
+          | 10.0.1.0/24 | 10.0.1.1 | 10.0.1.9 |
+          | 10.0.2.0/24 | 10.0.2.1 | 10.0.2.9 |
 
-          Defaults are reapplied even when preserving settings during sysupgrade.
+          Connect the AP uplink to a LAN port. Defaults are reapplied even when preserving settings during sysupgrade.
+
+          [MediaTek Wi-Fi security review](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/configuration.md#mediatek-wi-fi-security)
           EOF
 
       - name: Download firmware artifacts

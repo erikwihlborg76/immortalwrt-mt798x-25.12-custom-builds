@@ -15,14 +15,13 @@ These sysupgrade images require an existing compatible OpenWrt/ImmortalWrt insta
 2. [Verify the image checksum](docs/firmware-files.md#verify-checksums), then flash the sysupgrade image through LuCI's **System → Backup / Flash Firmware**.
 3. After boot, connect a computer to a LAN port and open `http://<management-address>`.
 
-| Variant | Management address |
-| --- | --- |
-| `ap-10.0.0.9` | `10.0.0.9` |
-| `ap-192.168.1.9` | `192.168.1.9` |
-| `router-10.0.0.1` | `10.0.0.1` |
-| `router-192.168.1.1` | `192.168.1.1` |
+| LAN subnet | Router address | AP address |
+| --- | --- | --- |
+| `10.0.0.0/24` | `10.0.0.1` | `10.0.0.9` |
+| `10.0.1.0/24` | `10.0.1.1` | `10.0.1.9` |
+| `10.0.2.0/24` | `10.0.2.1` | `10.0.2.9` |
 
-All variants use a `/24` subnet. For AP mode, match the existing LAN, reserve the AP's `.9` address, and use an upstream router at `.1` providing DHCP and internet access.
+For AP mode, connect the uplink to a **LAN port**, keep `.9` free on the existing subnet, and use an upstream router at `.1` for DHCP and internet access. Move the uplink to a LAN port if your AP previously used its WAN port.
 
 **Defaults reapply after every flash, including upgrades that preserve settings. Wi-Fi AP security resets to WPA2-PSK with the key `password123`; change it after flashing.** The Wi-Fi country defaults to `SE` (Sweden); configure it for your location.
 
@@ -31,7 +30,7 @@ All variants use a `/24` subnet. For AP mode, match the existing LAN, reserve th
 | Page | Contents |
 | --- | --- |
 | [Firmware files and checksums](docs/firmware-files.md) | Artifact names, archive contents, and image verification on Linux and Windows |
-| [Configuration](docs/configuration.md) | AP/router defaults, WAN mapping, wireless/DFS, and SQM |
+| [Configuration](docs/configuration.md) | AP/router defaults, WAN mapping, wireless/DFS, Wi-Fi security, and SQM |
 | [Troubleshooting](docs/troubleshooting.md) | Failed defaults, management access, and boot retries |
 | [Diagnostics](docs/diagnostics.md) | Collect logs, SSH authentication, sensitive data, and saved-capture analysis |
 | [Building and validation](docs/building.md) | Upstream sources, locked revisions, build matrix, tests, and failure artifacts |

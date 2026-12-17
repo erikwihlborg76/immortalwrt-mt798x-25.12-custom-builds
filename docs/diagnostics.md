@@ -1,6 +1,6 @@
 # Live diagnostics
 
-[Documentation index](README.md)
+[Documentation index](../README.md#documentation)
 
 Use [`tools/openwrt-diagnostics.ps1`](../tools/openwrt-diagnostics.ps1) from PowerShell 7 on Windows, Linux, or macOS with an OpenSSH client installed. Authenticate using an SSH key or agent by default, or use the password mode below. By default, verify the router's host key with an interactive SSH connection before collecting; the collector requires an already trusted host key. Use `root` to access the complete system and kernel logs.
 
@@ -39,7 +39,7 @@ Run this directly in an interactive terminal and enter the router password at SS
 From the repository root, collect and analyze a snapshot:
 
 ```powershell
-pwsh -File tools/openwrt-diagnostics.ps1 -Target root@192.168.1.9
+pwsh -File tools/openwrt-diagnostics.ps1 -Target root@10.0.1.9
 ```
 
 Use `-Port 2222` for a different SSH port, `-IdentityFile ~/.ssh/id_ed25519` for a specific key, or `-SshExecutable /path/to/ssh` for a specific client. OpenSSH host aliases and configuration are supported; the port defaults to 22, so pass `-Port` when an alias uses a different port. `-TimeoutSeconds 120` controls the overall SSH session timeout, while connection establishment has a 10-second timeout.

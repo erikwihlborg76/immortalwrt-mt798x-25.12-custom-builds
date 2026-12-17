@@ -1,18 +1,18 @@
 # Configuration
 
-[Documentation index](README.md)
+[Documentation index](../README.md#documentation)
 
 ## AP and router defaults
 
 The workflow selects [`uci-defaults/ap`](../uci-defaults/ap) or [`uci-defaults/router`](../uci-defaults/router), sets its `lan_prefix` for the selected subnet, and installs it as `/etc/uci-defaults/99-custom`. The firmware applies it during first boot, after upstream configuration creation and before normal network service startup. The scripts default to `10.0.0.0/24` when used directly outside the workflow; edit the single `lan_prefix` assignment to change that subnet.
 
-Both subnets use the same role settings:
+The release subnets are `10.0.0.0/24`, `10.0.1.0/24`, and `10.0.2.0/24`. The selected image sets the router LAN to `.1` or the AP management address to `.9`, including after a sysupgrade that preserves settings. When moving a device to a different subnet, reconnect from the selected subnet after boot.
 
 | Setting | AP | Router |
 | --- | --- | --- |
 | Gateway and DNS override on LAN | Selected subnet's `.1` address | Removed; WAN supplies upstream connectivity |
 | DHCPv4 on LAN | Disabled | `.100`–`.249` in the selected subnet, 12-hour leases |
-| Physical WAN port | Added to the LAN bridge | Removed from the LAN bridge; used for WAN |
+| Physical WAN port | Unused | Dedicated WAN |
 | WAN and WAN6 interfaces | Disabled; definitions retained | AP disable flags removed; saved protocols retained |
 | LAN IPv6 prefix assignment | Disabled; local ULA removed | `/60` assignment; ULA restored if missing |
 | IPv6 router advertisements / SLAAC | Disabled | Enabled |
@@ -20,11 +20,11 @@ Both subnets use the same role settings:
 
 On a clean installation the upstream WAN defaults use DHCP, with DHCPv6 on WAN6. Existing WAN settings, such as PPPoE credentials, are retained. Global IPv6 connectivity on the router depends on the upstream connection providing IPv6 and a suitable delegated prefix.
 
-The AP is a bridge behind an existing router, which must provide DHCP and routing. Disabling its own IPv6 assignment and advertisements does not block bridged IPv6 traffic or remove IPv6 link-local addresses. Any Ethernet port can serve as the AP uplink with the default port layout.
+Connect the AP uplink to a LAN port on the AP. The upstream router provides DHCP and routing. The LAN bridge still passes IPv6 traffic and the AP can use its IPv6 link-local address. Both images remove WAN bridge membership saved by older AP builds when defaults apply.
 
 Both scripts expect the generated LAN bridge and a separate physical WAN device. They validate topology, radio bands, and interface modes and require at least one radio and AP interface before staging UCI changes. Review custom VLAN/bridge layouts before flashing. Missing topology, missing Wi-Fi sections, or failed required UCI writes cause the script to fail; see [Troubleshooting defaults](troubleshooting.md#defaults-failed-or-remain-pending) for partial changes and retry behavior.
 
-The Zyxel uses `wan` as its physical WAN device in OpenWrt/ImmortalWrt 25.12; the GL-MT3000 uses `eth0`. The Zyxel naming follows [OpenWrt's intentional `eth1` to `wan` change](https://github.com/openwrt/openwrt/commit/f26260c7e75112429901fff59ef0a0f5601c5675). The defaults verify that the selected WAN device exists. On a Zyxel with `wan` present and `eth1` absent, they migrate plain `eth1` references in WAN/WAN6, an optional device section, and LAN bridge membership, retaining the saved WAN protocol and credentials. Legacy `eth1.VLAN` references and conflicting `eth1`/`wan` device sections require manual review and stop the defaults before any UCI changes. Existing SQM interface selections are also preserved and must be checked separately after a device rename.
+The Zyxel uses `wan` as its physical WAN device in OpenWrt/ImmortalWrt 25.12. The GL-MT3000 uses `eth0`. The Zyxel naming follows [OpenWrt's intentional `eth1` to `wan` change](https://github.com/openwrt/openwrt/commit/f26260c7e75112429901fff59ef0a0f5601c5675). On a Zyxel with `wan` present and `eth1` absent, the defaults update saved `eth1` bindings for WAN, WAN6, and the optional device section, and remove `eth1` from the LAN bridge if present. Legacy `eth1.VLAN` references and conflicting `eth1`/`wan` device sections require manual review and stop the defaults before any UCI changes. Existing SQM interface selections must be checked separately after a device rename.
 
 ## Wireless and DFS
 
@@ -40,6 +40,16 @@ Automatic selection is local to each radio; separate APs do not coordinate chann
 The patches enable 802.11h/DFS and MediaTek's dedicated zero-wait DFS flow for supported regulatory domains, including Sweden. The driver can serve clients on an available non-DFS channel while a dedicated detector performs the radar Channel Availability Check (CAC) for a DFS channel. After successful CAC it can switch to the cleared channel, with a possible brief interruption.
 
 Radar detection still requires rejecting or leaving the affected channel. Zero-wait does not bypass CAC or guarantee a DFS channel will be selected; actual behavior depends on the device, driver, and regulatory conditions.
+
+### MediaTek Wi-Fi security
+
+**Reviewed December 15, 2026.** Both roles include MediaTek's `mt_wifi` 7.6.7.3 driver. The GL-MT3000 (MT7981) selects radio firmware `mt7981-fw-20250408`, and the Zyxel EX5601-T0 (MT7986) selects `mt7986-fw-20260601`. The driver and the radio firmware have separate fix histories. Check the `upstream.commit` value in an image's `source-lock.json` to identify its driver source and patch set.
+
+- **SAEnguine (December 12).** The disclosure reports WPA2/WPA3 authentication bypass, WPA3 session-key recovery and denial of service on a GL-MT6000 running `mt_wifi` 7.6.7.1. The older `7.6.7.3` source used by this project also had the reported weak SAE random generator. The project's upstream `25.12` branch, checked at `419ca3e139f3052a243fed30ae2795552910ac59`, carries patches for key randomness, handshake and association checks, and management-frame validation. These are source fixes. A build must include them before its behavior can be validated on the GL-MT3000 and Zyxel. [Researcher disclosure](https://www.openwall.com/lists/oss-security/2026/12/12/5), [reviewed upstream patch set](https://github.com/chasey-dev/immortalwrt-mt798x-rebase/tree/419ca3e139f3052a243fed30ae2795552910ac59/package/mtk/drivers/mt_wifi/patches-7673).
+- **CVE-2025-20674** is the earlier WPA2 frame-injection issue. MediaTek lists SDK 7.6.7.2 and earlier, and the researcher identifies its fix in the 7.6.7.3 source. The fixes for the other issues need to be verified separately. [MediaTek June 2025 bulletin](https://www.mediatek.com/product-security-bulletin/June-2025), [researcher disclosure](https://www.openwall.com/lists/oss-security/2026/12/12/5).
+- **MediaTek 2026 WLAN bulletins.** Both chipsets are listed for five high-severity December issues (`CVE-2026-79062`, `CVE-2026-68597`, `CVE-2026-68598`, `CVE-2026-68599`, `CVE-2026-68603`) and earlier WLAN issues including `CVE-2026-20430` in AP radio firmware, `CVE-2026-20452` in the AP driver, and `CVE-2026-20465`. Fix coverage for the selected driver and radio binaries could not be established for these entries. [December bulletin](https://www.mediatek.com/product-security-bulletin/December-2026), [March CVE record](https://www.cve.org/CVERecord?id=CVE-2026-20430), [June bulletin](https://www.mediatek.com/product-security-bulletin/June-2026), [August bulletin](https://www.mediatek.com/product-security-bulletin/August-2026).
+
+For existing images from before the host-driver fixes, disabling the radios and using Ethernet removes exposure through those radios while you verify an update. A build with `mt76` avoids the proprietary host-driver paths but still uses separate MediaTek radio firmware. [Firmware scope discussion](https://www.openwall.com/lists/oss-security/2026/12/14/1).
 
 ## SQM
 

@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[Documentation index](README.md)
+[Documentation index](../README.md#documentation)
 
 ## Defaults failed or remain pending
 

@@ -48,6 +48,10 @@ uci() {
                     ;;
                 del_list)
                     [ -f "$UCI_CASE/db/$key" ] || return 1
+                    if [ "$key" = 'network.@device[0].ports' ] && [ -f "$UCI_CASE/scalar-bridge-ports" ]; then
+                        # UCI leaves string options untouched when removing list items.
+                        return 0
+                    fi
                     remaining=''
                     for item in $(cat "$UCI_CASE/db/$key"); do
                         [ "$item" = "$value" ] || remaining="${remaining:+$remaining }$item"
@@ -132,6 +136,8 @@ new_case() {
     UCI_FAIL_COMMIT=''
     fixture_unsealed=1
     lan_prefix='10.0.0'
+    lan_ports='lan1 lan2 lan3 lan4'
+    if [ "${3:-}" = 'glinet,gl-mt3000' ]; then lan_ports=eth1; fi
     export UCI_CASE UCI_FAIL_SET UCI_FAIL_COMMIT
     mkdir -p "$UCI_CASE/db" "$UCI_CASE/committed" "$UCI_CASE/sys" "$UCI_CASE/ipv6" "$UCI_CASE/config" "$UCI_CASE/delta" "$UCI_CASE/clean-delta"
     printf '%s\n' "${3:-zyxel,ex5601-t0-ubootmod}" > "$UCI_CASE/board_name"
@@ -166,7 +172,7 @@ CONFIG
     put network.lan.ipaddr 192.0.2.1
     put 'network.@device[0].name' br-lan
     put 'network.@device[0].type' bridge
-    put 'network.@device[0].ports' 'lan1 lan2 lan3 lan4'
+    put 'network.@device[0].ports' "$lan_ports"
     put network.globals.ula_prefix fd12:3456:789a::/48
     put 'wireless.@wifi-device[0]' wifi-device
     put 'wireless.@wifi-device[0].band' 2g
@@ -213,9 +219,9 @@ run_defaults() {
     assert_eq "$actual_status" "$1" 'defaults exit status'
 }
 assert_role() {
+    assert_eq "$(committed 'network.@device[0].ports')" "$lan_ports" 'saved bridge contains only LAN ports'
     case "$role" in
         ap)
-            assert_eq "$(get 'network.@device[0].ports')" "lan1 lan2 lan3 lan4 $1" 'AP includes WAN once'
             assert_eq "$(get network.lan.ipaddr)" "$lan_prefix.9/24" 'AP management address'
             assert_eq "$(get network.lan.gateway)" "$lan_prefix.1" 'AP gateway'
             assert_eq "$(get network.lan.dns)" "$lan_prefix.1" 'AP DNS'
@@ -228,7 +234,6 @@ assert_role() {
             assert_eq "$(get dhcp.lan.ra)" disabled 'AP RA disabled'
             ;;
         router)
-            assert_eq "$(get 'network.@device[0].ports')" 'lan1 lan2 lan3 lan4' 'router removes WAN'
             assert_eq "$(get network.lan.ipaddr)" "$lan_prefix.1/24" 'router management address'
             assert_eq "$(get network.lan.gateway)" '' 'router has no LAN gateway override'
             assert_eq "$(get network.lan.dns)" '' 'router has no LAN DNS override'
@@ -274,7 +279,7 @@ for role in ap router; do
     new_case legacy eth1
     mkdir "$UCI_CASE/sys/wan"
     put network.wan6.device eth1
-    put 'network.@device[0].ports' 'lan1 lan2 lan3 lan4 eth1'
+    put 'network.@device[0].ports' "$lan_ports eth1 wan"
     put 'network.@device[1].name' eth1
     put 'network.@device[1].macaddr' 02:00:00:00:00:01
     run_defaults 0
@@ -282,23 +287,44 @@ for role in ap router; do
     assert_eq "$(get network.wan6.device)" wan 'legacy WAN6 migration'
     assert_eq "$(get 'network.@device[1].name')" wan 'legacy device migration'
     assert_eq "$(get 'network.@device[1].macaddr')" 02:00:00:00:00:01 'device options preserved'
-    assert_role wan
+    assert_role
     run_defaults 0
-    assert_role wan
+    assert_role
+
+    new_case partial-wan-rename wan
+    mkdir "$UCI_CASE/sys/wan"
+    put network.wan6.device eth1
+    put 'network.@device[0].ports' "$lan_ports eth1"
+    run_defaults 0
+    assert_eq "$(get network.wan6.device)" wan 'legacy WAN6 binding migrated'
+    assert_eq "$(grep -Fx 'set network.wan.device' "$UCI_CASE/writes" || true)" '' 'current WAN binding kept'
+    assert_role
 
     for board in zyxel glinet; do
-        for subnet in 10.0.0 192.168.1; do
-            if [ "$board" = glinet ]; then wan=eth0; board_name=glinet,gl-mt3000
-            else wan=wan; board_name=zyxel,ex5601-t0-ubootmod
-            fi
+        if [ "$board" = glinet ]; then
+            wan=eth0
+            board_name=glinet,gl-mt3000
+        else
+            wan=wan
+            board_name=zyxel,ex5601-t0-ubootmod
+        fi
+        for subnet in 10.0.0 10.0.1 10.0.2; do
             new_case "$board-$subnet" "$wan" "$board_name"
             lan_prefix="$subnet"
             mkdir "$UCI_CASE/sys/$wan"
-            put 'network.@device[0].ports' "lan1 lan2 lan3 lan4 $wan"
             run_defaults 0
-            assert_role "$wan"
+            assert_role
             assert_eq "$(get network.wan6.device)" @wan 'dynamic WAN6 retained'
+            assert_eq "$(grep -E ' (network\.wan6?\.device|network\.@device\[0\]\.ports)$' "$UCI_CASE/writes" || true)" '' 'clean port layout needs no rewiring'
         done
+
+        new_case "$board-previous-ap" "$wan" "$board_name"
+        mkdir "$UCI_CASE/sys/$wan"
+        put 'network.@device[0].ports' "$lan_ports $wan"
+        put network.wan.disabled 1
+        put network.wan6.disabled 1
+        run_defaults 0
+        assert_role
     done
 
     new_case missing eth1
@@ -314,7 +340,7 @@ for role in ap router; do
     mkdir "$UCI_CASE/sys/wan" "$UCI_CASE/sys/eth1"
     run_defaults 0
     assert_eq "$(get network.wan.device)" eth1 'existing eth1 preserved'
-    assert_role eth1
+    assert_role
 
     for scenario in vlan wan6-vlan conflicting-devices wan-is-bridge; do
         new_case "$scenario" eth1
@@ -364,6 +390,30 @@ for role in ap router; do
     run_defaults 1
     assert_no_writes
 
+    new_case failed-wan-removal wan
+    mkdir "$UCI_CASE/sys/wan"
+    put 'network.@device[0].ports' "$lan_ports wan"
+    put network.wan.disabled 1
+    UCI_FAIL_SET='network.@device[0].ports'
+    export UCI_FAIL_SET
+    run_defaults 1
+    assert_no_writes
+
+    new_case scalar-bridge-ports wan
+    mkdir "$UCI_CASE/sys/wan"
+    saved_ports="$(printf '%s\twan' "$lan_ports")"
+    if [ -n "$UCI_REAL" ]; then
+        raw_uci set "network.@device[0].ports=$saved_ports"
+    else
+        put 'network.@device[0].ports' "$saved_ports"
+        touch "$UCI_CASE/scalar-bridge-ports"
+    fi
+    put network.wan.disabled 1
+    run_defaults 1
+    assert_eq "$(get network.wan.disabled)" 1 'WAN stays disabled when removal has no effect'
+    assert_eq "$(committed network.lan.ipaddr)" 192.0.2.1 'saved LAN address retained'
+    assert_eq "$(cat "$UCI_CASE/commits")" '' 'no settings committed after bridge removal had no effect'
+
     new_case late-write wan
     mkdir "$UCI_CASE/sys/wan"
     UCI_FAIL_SET='wireless.@wifi-device[1].country'
@@ -375,7 +425,7 @@ for role in ap router; do
     UCI_FAIL_SET=''
     export UCI_FAIL_SET
     run_defaults 0
-    assert_role wan
+    assert_role
 
     for package in network dhcp wireless; do
         new_case "commit-$package" wan
@@ -391,7 +441,7 @@ for role in ap router; do
         UCI_FAIL_COMMIT=''
         export UCI_FAIL_COMMIT
         run_defaults 0
-        assert_role wan
+        assert_role
     done
 done
 
@@ -400,6 +450,6 @@ new_case role-transitions wan
 mkdir "$UCI_CASE/sys/wan"
 for role in ap router ap router; do
     run_defaults 0
-    assert_role wan
+    assert_role
 done
 printf 'Defaults tests passed (%s): roles, subnets, migration, Wi-Fi preflight, transitions, writes and commits. Fixtures: %s\n' "${UCI_REAL:-mock}" "$test_root"
