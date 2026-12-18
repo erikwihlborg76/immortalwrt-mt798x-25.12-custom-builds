@@ -83,7 +83,7 @@ See [`defconfig/`](../defconfig) for package, driver, and device-specific firmwa
 
 ## Build workflow
 
-The [GitHub Actions workflow](../.github/workflows/immortalwrt-matrix.yml) runs on pushes to `main` and tags matching `v*`. Before the firmware matrix it tests source locking with local Git fixtures, runs the defaults and diagnostic suites, and builds native UCI and ucode test tools from the versions in the locked upstream tree. Integration tests exercise real UCI section/list and commit behavior and execute the patched converter across bands, domains, widths, and country transitions. The workflow then merges the shared baseline with each device config, applies local patches, installs the selected first-boot script, and compiles each role/subnet variant. It checks script syntax and rejects a generated config that drops the device or required SQM packages. Failed firmware jobs preserve `build.log`, available configuration/build metadata, and source provenance in separate diagnostic artifacts.
+The [GitHub Actions workflow](../.github/workflows/immortalwrt-matrix.yml) runs on pushes to `main` and tags matching `v*`. Before the firmware matrix it tests source locking and first-boot defaults with local fixtures and builds native UCI and ucode test tools from the versions in the locked upstream tree. Integration tests exercise real UCI section/list and commit behavior and execute the patched converter across bands, domains, widths, and country transitions. The workflow then merges the shared baseline with each device config, applies local patches, installs the selected first-boot script, and compiles each role/subnet variant. It checks script syntax and rejects a generated config that drops the device or required SQM packages. Failed firmware jobs preserve `build.log`, available configuration/build metadata, and source provenance in separate diagnostic artifacts.
 
 ## Local checks
 
@@ -95,11 +95,10 @@ Choose checks for the affected behavior and run commands from the repository roo
 | Source locking or patch helper | `python3 -B tools/test-lock-build-sources.py` covers local Git fixtures, locked revisions and patch encoding/failure handling |
 | Upstream preparation | `python3 -B tools/test-prepare-upstream.py` covers local repositories, offline reuse, ref/lock selection, refreshes, effective patches, history and protection of local changes |
 | UCI defaults | `sh -n uci-defaults/ap`, `sh -n uci-defaults/router`, `sh tools/test-uci-defaults.sh`, and the native UCI integration checks below |
-| Diagnostic tooling | `pwsh -File tools/test-openwrt-diagnostics.ps1`; uses fixtures rather than a live router |
 | Country/DFS converter patches | Apply patches to the relevant source revision and run the native converter checks below |
 | Package/configuration or build workflow | Validate the affected devices and roles, inspect merged and expanded `make defconfig` output, and retain the existing device/SQM guards |
 
-The preparation, source-locking and mock-defaults suites need no network access or native OpenWrt binaries. Use a POSIX shell for shell checks and PowerShell 7 for diagnostics; Windows Python invocations can use `py -B` instead of `python3 -B`.
+The preparation, source-locking and mock-defaults suites need no network access or native OpenWrt binaries. Use a POSIX shell for shell checks. On Windows, use `py -B` for Python checks.
 
 The defaults tests cover both devices and all three release subnets, saved WAN settings, AP/router transitions, Wi-Fi inventory checks, and write/commit failures.
 

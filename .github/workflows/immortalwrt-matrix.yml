@@ -26,18 +26,19 @@ jobs:
       config_dir: ${{ steps.find-config-dir.outputs.config_dir }}
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       upstream_sha: ${{ steps.resolve-sources.outputs.upstream_sha }}
+      archive_date: ${{ steps.set-archive-date.outputs.date }}
     steps:
       - uses: actions/checkout@v5
+
+      - name: Set firmware archive date
+        id: set-archive-date
+        run: echo "date=$(date -u +'%y%m%d')" >> "$GITHUB_OUTPUT"
 
       - name: Test source locking without network access
         run: python3 -B tools/test-lock-build-sources.py
 
       - name: Test first-boot defaults
         run: sh tools/test-uci-defaults.sh
-
-      - name: Test diagnostic tooling
-        shell: pwsh
-        run: ./tools/test-openwrt-diagnostics.ps1
 
       - name: Resolve shared upstream and feed revisions
         id: resolve-sources
@@ -151,6 +152,7 @@ jobs:
       IMAGE_VARIANT: "${{ matrix.variant }}"
       LAN_PREFIX: "${{ matrix.lan_prefix }}"
       LAN_IP: "${{ matrix.lan_prefix }}.${{ matrix.variant == 'ap' && '9' || '1' }}"
+      ARCHIVE_DATE: "${{ needs.discover-configs.outputs.archive_date }}"
 
       WORKDIR: "${{ github.workspace }}/openwrt"
 
@@ -159,9 +161,6 @@ jobs:
       SOURCE_DATE_EPOCH: "1704067200"
 
     steps:
-      - name: Set build date
-        run: echo "BUILD_DATE=$(date +'%Y%m%d')" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v5
 
       - name: Download shared source lock
@@ -380,10 +379,22 @@ jobs:
           echo "Final artifact contents:"
           ls -lah "$OUT"
 
+      - name: Name firmware artifact
+        id: firmware-name
+        run: |
+          set -euo pipefail
+          model="${PROFILE#*_}"
+          variant=standard
+          if [[ "$model" == *-ubootmod ]]; then
+            model="${model%-ubootmod}"
+            variant=ubootmod
+          fi
+          echo "name=${model}-${variant}-${IMAGE_VARIANT}-${LAN_IP}-${ARCHIVE_DATE}" >> "$GITHUB_OUTPUT"
+
       - name: Upload minimal firmware artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: firmware-${{ env.PROFILE }}-${{ env.IMAGE_VARIANT }}-${{ env.LAN_IP }}-${{ env.BUILD_DATE }}
+          name: ${{ steps.firmware-name.outputs.name }}
           path: minimal-artifacts/
           overwrite: true
           if-no-files-found: error
@@ -405,11 +416,14 @@ jobs:
 
   draft-release:
     needs:
+      - discover-configs
       - build
     runs-on: ubuntu-22.04
     permissions:
       actions: read
       contents: write
+    env:
+      ARCHIVE_DATE: "${{ needs.discover-configs.outputs.archive_date }}"
     steps:
       - name: Download shared source lock
         uses: actions/download-artifact@v7
@@ -460,7 +474,7 @@ jobs:
       - name: Download firmware artifacts
         uses: actions/download-artifact@v7
         with:
-          pattern: firmware-*
+          pattern: "*-${{ env.ARCHIVE_DATE }}"
           path: downloaded-artifacts
 
       - name: Package release assets
@@ -470,7 +484,7 @@ jobs:
 
           mkdir -p release-assets
           shopt -s nullglob
-          artifact_dirs=(downloaded-artifacts/firmware-*)
+          artifact_dirs=(downloaded-artifacts/*-"${ARCHIVE_DATE}"/)
 
           if [ "${#artifact_dirs[@]}" -eq 0 ]; then
             echo "ERROR: No firmware artifacts were downloaded."
@@ -478,7 +492,6 @@ jobs:
           fi
 
           for dir in "${artifact_dirs[@]}"; do
-            [ -d "$dir" ] || continue
             asset="${GITHUB_WORKSPACE}/release-assets/$(basename "$dir").zip"
             python3 - "$dir" "$asset" <<'PY'
           import os

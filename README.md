@@ -32,5 +32,4 @@ For AP mode, connect the uplink to a **LAN port**, keep `.9` free on the existin
 | [Firmware files and checksums](docs/firmware-files.md) | Artifact names, archive contents, and image verification on Linux and Windows |
 | [Configuration](docs/configuration.md) | AP/router defaults, WAN mapping, wireless/DFS, Wi-Fi security, and SQM |
 | [Troubleshooting](docs/troubleshooting.md) | Failed defaults, management access, and boot retries |
-| [Diagnostics](docs/diagnostics.md) | Collect logs, SSH authentication, sensitive data, and saved-capture analysis |
 | [Building and validation](docs/building.md) | Upstream sources, locked revisions, build matrix, tests, and failure artifacts |

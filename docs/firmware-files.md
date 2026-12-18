@@ -4,14 +4,16 @@
 
 ## Images and archives
 
-| Device | Profile | Sysupgrade image suffix |
-| --- | --- | --- |
-| Zyxel EX5601-T0 with OpenWrt U-Boot layout | `zyxel_ex5601-t0-ubootmod` | `-squashfs-sysupgrade.itb` |
-| GL.iNet GL-MT3000 / Beryl AX | `glinet_gl-mt3000` | `-squashfs-sysupgrade.bin` |
+| Device | Model | Variant | Sysupgrade image suffix |
+| --- | --- | --- | --- |
+| Zyxel EX5601-T0 with OpenWrt U-Boot layout | `ex5601-t0` | `ubootmod` | `-squashfs-sysupgrade.itb` |
+| GL.iNet GL-MT3000 / Beryl AX | `gl-mt3000` | `standard` | `-squashfs-sysupgrade.bin` |
 
-Each device is built as both `ap` and `router` on three LAN subnets, for **six variants per device and 12 firmware artifacts per successful workflow run**. The [installation table](../README.md#installation) lists the management addresses.
+Each device is built as both `ap` and `router` on three LAN subnets, for **six builds per device and 12 firmware archives per successful workflow run**. The [installation table](../README.md#installation) lists the management addresses.
 
-Artifact names are `firmware-<profile>-<role>-<LAN-IP>-<YYYYMMDD>`. Successful runs also create a draft GitHub Release containing one ZIP per firmware artifact, for example `firmware-glinet_gl-mt3000-ap-10.0.1.9-20261215.zip`.
+Firmware archives are named `<model>-<variant>-<role>-<ip>-<yymmdd>.zip`. The IP is the router's LAN address or the AP's management address. All archives in a run share the UTC date set before the firmware jobs start.
+
+Examples include `gl-mt3000-standard-ap-10.0.1.9-261215.zip` and `ex5601-t0-ubootmod-router-10.0.2.1-261215.zip`.
 
 Each ZIP contains the device's sysupgrade image, `build.log`, the run's `source-lock.json` and `feeds.conf.lock`, and available metadata: `sha256sums`, `profiles.json`, `config.buildinfo`, `version.buildinfo`, and `feeds.buildinfo`. The source lock records the exact upstream and feed commits shared by all variants. The checksum list can also reference upstream outputs omitted from these minimal archives.
 

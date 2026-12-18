@@ -37,5 +37,5 @@ Start with [README.md](README.md) and the documentation relevant to the assignme
 ## Data and repository hygiene
 
 - Keep downloaded logs, generated findings, benchmark results, raw research notes, temporary plans and test artifacts under ignored `logs/`. Keep external checkouts and source archives ignored; never force-add them.
-- Logs can contain credentials even when collection does not explicitly query secrets. Follow [diagnostic privacy guidance](docs/diagnostics.md#saved-data-and-privacy); do not copy private captures, identifiers or secret values into committed files or reports intended for sharing.
+- Logs can contain credentials, private addresses and device identifiers. Redact sensitive details before sharing and keep private captures out of commits.
 - Commit only project changes and necessary sanitized documentation. Use existing documentation for durable implementation decisions; do not create tracked research/plan directories merely to store an investigation's output.

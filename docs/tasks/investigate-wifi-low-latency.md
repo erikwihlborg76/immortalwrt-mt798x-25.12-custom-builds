@@ -666,7 +666,7 @@ For this investigation, describe the integration and rollback proposal rather th
 
 ## 16. Diagnostic capabilities
 
-Reuse the existing [diagnostic collector](../diagnostics.md) and [`tools/openwrt-diagnostics.ps1`](../../tools/openwrt-diagnostics.ps1). Identify missing observations and propose focused extensions rather than developing another collector as part of this investigation. Seek the following observations where safely available:
+Use existing captures or the separate diagnostics repository. Record any gaps in the available evidence. Seek the following observations where safely available:
 
 - Firmware version.
 - Hardware platform.
@@ -701,7 +701,7 @@ Reuse the existing [diagnostic collector](../diagnostics.md) and [`tools/openwrt
 
 Capability-detect interfaces and distinguish unsupported, unavailable, disabled and active states. Verify that each query is actually read-only; a private IOCTL, firmware debug request or debugfs read must not be assumed harmless. Avoid counter resets, state changes, unbounded debug output and repeated polling that affects the measurement. Record counter units, scope and reset/wrap behaviour; use interval deltas rather than treating lifetime totals as rates.
 
-Do not include wireless passwords, authentication secrets or unrestricted configuration dumps. Follow [diagnostic privacy guidance](../diagnostics.md#saved-data-and-privacy). Store captures, station identifiers, research notes, benchmark output and generated findings under ignored `logs/`; keep external sources under ignored `upstream/`. Only necessary sanitised procedures or implementation decisions belong in tracked documentation.
+Keep wireless passwords, authentication secrets and unrestricted configuration dumps out of reports. Store captures, station identifiers, research notes, benchmark output and generated findings under ignored `logs/`. Keep external sources under ignored `upstream/`. Redact sensitive details before sharing and track only necessary sanitised procedures or implementation decisions.
 
 ## 17. Benchmarking methodology
 
@@ -831,7 +831,7 @@ Produce:
 - Recommendations supported by measurements and compatibility checks, or an explicit recommendation to retain existing defaults.
 - Separate rejected/unverified candidates with risks and exclusion reasons, without presenting them as an everyday-use profile.
 - A proposal for persistent configuration and rollback only if a validated change warrants it.
-- A gap assessment for the existing diagnostic collector, with extension proposals only where needed.
+- A list of observations that the available diagnostic evidence could not establish.
 - A reproducible benchmarking procedure.
 - Benchmark and soak results when performed, including duration, event counts, sample sizes, variability and client-specific regressions; explicitly identify unperformed hardware checks.
 - Any necessary driver-patch proposals, kept separate from implementation.

@@ -27,7 +27,7 @@ Before modifying the instructions, inspect:
 - Build configurations and device profiles.
 - Custom patches.
 - UCI defaults.
-- Development and diagnostic tools.
+- Development and validation tools.
 - Existing tests.
 - Source-locking and patch application mechanisms.
 - Upstream source preparation mechanisms.
