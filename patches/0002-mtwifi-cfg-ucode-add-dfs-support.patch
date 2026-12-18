@@ -1,8 +1,8 @@
 diff --git a/package/mtk/applications/mtwifi-cfg-ucode/files/usr/share/ucode/mtwifi/converter.uc b/package/mtk/applications/mtwifi-cfg-ucode/files/usr/share/ucode/mtwifi/converter.uc
-index 022b2b6941..a9c7d8a799 100644
+index fe0371b940..0b00d4c990 100644
 --- a/package/mtk/applications/mtwifi-cfg-ucode/files/usr/share/ucode/mtwifi/converter.uc
 +++ b/package/mtk/applications/mtwifi-cfg-ucode/files/usr/share/ucode/mtwifi/converter.uc
-@@ -144,10 +144,35 @@ export function convert(uci_cfg) {
+@@ -144,10 +144,36 @@ export function convert(uci_cfg) {
  		dat.Channel = conf.channel;
  	}
  
@@ -15,12 +15,13 @@ index 022b2b6941..a9c7d8a799 100644
 +			dat.IEEE80211H = "1";
 +			dat.DfsEnable = "1";
 +
-+			// MTK value 2 enables the default dedicated zero-wait flow.
-+			// Value 3 is the MT7986-specific adjacent-bandwidth HE160 mode.
-+			dat.DfsDedicatedZeroWait = "2";
-+			dat.DfsZeroWait = "1";
++			// Value 2 selects the default dedicated flow on both chipsets.
++			// Clear the optional flags for manual channels while keeping DFS active.
++			let auto_channel = conf.channel == "auto";
++			dat.DfsDedicatedZeroWait = auto_channel ? "2" : "0";
++			dat.DfsZeroWait = auto_channel ? "1" : "0";
 +			dat.DfsZeroWaitCacTime = "255";
-+			dat.DfsZeroWaitDefault = "1";
++			dat.DfsZeroWaitDefault = auto_channel ? "1" : "0";
 +		} else {
 +			// RDRegion has no disabled value; clear any previously configured domain.
 +			dat.RDRegion = "";
@@ -40,7 +41,7 @@ index 022b2b6941..a9c7d8a799 100644
  		if (conf.band == "2g") {
  			dat.CountryRegion = regions[0];
  		} else {
-@@ -377,4 +402,4 @@ export function convert(uci_cfg) {
+@@ -377,4 +403,4 @@ export function convert(uci_cfg) {
  	}
  
  	return dat;

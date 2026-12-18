@@ -24,14 +24,19 @@ function radio(band, country, width, channel) {
     });
 }
 
-function dfs(dat, region) {
+function dfs(dat, region, auto) {
     equal(dat.RDRegion, region, "radar domain");
     equal(dat.IEEE80211H, "1", "802.11h enabled");
     equal(dat.DfsEnable, "1", "DFS enabled");
-    equal(dat.DfsDedicatedZeroWait, "2", "portable dedicated mode, including HE160");
-    equal(dat.DfsZeroWait, "1", "zero-wait enabled");
-    equal(dat.DfsZeroWaitCacTime, "255", "driver-default CAC");
-    equal(dat.DfsZeroWaitDefault, "1", "default zero-wait enabled");
+    equal(dat.DfsDedicatedZeroWait, auto ? "2" : "0", "dedicated zero-wait mode");
+    equal(dat.DfsZeroWait, auto ? "1" : "0", "zero-wait enabled in AUTO");
+    equal(dat.DfsZeroWaitCacTime, "255", "existing off-channel CAC value");
+    equal(dat.DfsZeroWaitDefault, auto ? "1" : "0", "default zero-wait enabled in AUTO");
+}
+
+function merge_dat(profile, updates) {
+    for (let key, value in updates)
+        profile[key] = value;
 }
 
 for (let country, regions in defs.COUNTRY_REGIONS) {
@@ -47,22 +52,53 @@ equal(se2.AutoChannelSelect, "3", "automatic channel selection");
 equal(se2.Channel, "0", "automatic channel placeholder");
 equal(se2.HT_BW, "1", "HE40 width");
 equal(se2.HT_BSSCoexistence, "1", "2.4 GHz coexistence");
-check(se2.RDRegion == null && se2.DfsEnable == null, "2.4 GHz must not emit DFS fields");
 equal(se2.SSID1, "converter-fixture", "AP config retained");
+let fixed2 = radio("2g", "SE", "HE40", "6");
+equal(fixed2.Channel, "6", "2.4 GHz fixed channel retained");
+equal(fixed2.AutoChannelSelect, "0", "2.4 GHz fixed channel selection");
+for (let dat in [se2, fixed2])
+    for (let field in ["RDRegion", "IEEE80211H", "DfsEnable", "DfsDedicatedZeroWait",
+                       "DfsZeroWait", "DfsZeroWaitCacTime", "DfsZeroWaitDefault"])
+        check(!exists(dat, field), "2.4 GHz must not emit " + field);
+
+// Render both channel modes at both widths and apply each update over an
+// existing DAT profile, as the live integration does.
+for (let width in ["HE80", "HE160"]) {
+    let auto = radio("5g", "SE", width, "auto");
+    let profile = {};
+    merge_dat(profile, auto);
+    dfs(profile, "CE", true);
+    equal(profile.AutoChannelSelect, "3", "5 GHz automatic channel selection");
+    equal(profile.Channel, "0", "5 GHz automatic channel placeholder");
+    equal(profile.VHT_BW, width == "HE80" ? "1" : "2", "automatic channel width");
+
+    for (let channel in ["36", "100"]) {
+        merge_dat(profile, radio("5g", "SE", width, channel));
+        dfs(profile, "CE", false);
+        equal(profile.AutoChannelSelect, "0", "fixed channel selection");
+        equal(profile.Channel, channel, "fixed channel retained");
+        equal(profile.VHT_BW, width == "HE80" ? "1" : "2", "fixed channel width");
+
+        merge_dat(profile, auto);
+        dfs(profile, "CE", true);
+        equal(profile.AutoChannelSelect, "3", "automatic channel selection restored");
+        equal(profile.Channel, "0", "fixed channel cleared");
+    }
+}
 
 let se5 = radio("5g", "SE", "HE80", "auto");
-dfs(se5, "CE");
+dfs(se5, "CE", true);
 equal(se5.CountryRegionABand, 1, "SE 5 GHz region");
 equal(se5.VHT_BW, "1", "HE80 width");
 
 let us = radio("5g", "US", "VHT80", "36");
-dfs(us, "FCC");
+dfs(us, "FCC", false);
 equal(us.CountryRegionABand, 0, "US 5 GHz region");
 equal(us.Channel, "36", "fixed channel retained");
 equal(us.AutoChannelSelect, "0", "fixed channel selection");
 
 let jp = radio("5g", "JP", "HE160", "auto");
-dfs(jp, "JAP");
+dfs(jp, "JAP", true);
 equal(jp.CountryRegionABand, 9, "JP 5 GHz region");
 equal(jp.VHT_BW, "2", "HE160 width");
 
@@ -72,23 +108,24 @@ for (let country in [null, "", "S", "SWE"]) {
         "missing/invalid-length country must not emit regulatory overrides");
 }
 let fallback = radio("5g", "ZZ", "HE80", "auto");
-dfs(fallback, "FCC");
+dfs(fallback, "FCC", true);
 equal(fallback.CountryRegionABand, 13, "existing unknown-country fallback");
 
 // Changing country replaces every emitted DFS/domain field during DAT merging.
-for (let key, value in us)
-    se5[key] = value;
-dfs(se5, "FCC");
+merge_dat(se5, us);
+dfs(se5, "FCC", false);
 equal(se5.CountryCode, "US", "country transition");
+merge_dat(se5, jp);
+dfs(se5, "JAP", true);
+equal(se5.CountryCode, "JP", "country transition back to AUTO");
 
 // Exercise the converter's explicit clearing branch using a test-only schema
 // entry; no actual country mapping or installed firmware is changed.
 defs.COUNTRY_REGIONS.QX = [1, 1, ""];
 let clear = radio("5g", "QX", "HE80", "auto");
-for (let key, value in clear)
-    se5[key] = value;
+merge_dat(se5, clear);
 equal(se5.RDRegion, "", "old radar domain cleared");
 for (let key in ["IEEE80211H", "DfsEnable", "DfsDedicatedZeroWait", "DfsZeroWait", "DfsZeroWaitDefault"])
     equal(se5[key], "0", "old DFS override cleared: " + key);
 
-print("Patched converter tests passed for 2.4/5 GHz, CE/FCC/JAP, channel widths and transitions.\n");
+print("Patched converter tests passed for 2.4/5 GHz, CE/FCC/JAP, AUTO, manual 36/100, HE80/HE160, and transitions.\n");

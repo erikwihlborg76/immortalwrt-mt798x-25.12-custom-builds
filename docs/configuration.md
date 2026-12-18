@@ -37,9 +37,20 @@ Both roles set the timezone to `Europe/Stockholm` and the Wi-Fi country to `SE`.
 
 Automatic selection is local to each radio; separate APs do not coordinate channel assignments or continuously rebalance them.
 
-The patches enable 802.11h/DFS and MediaTek's dedicated zero-wait DFS flow for supported regulatory domains, including Sweden. The driver can serve clients on an available non-DFS channel while a dedicated detector performs the radar Channel Availability Check (CAC) for a DFS channel. After successful CAC it can switch to the cleared channel, with a possible brief interruption.
+On 5 GHz in supported regulatory domains, including Sweden, automatic channel selection enables MediaTek's dedicated Zero-Wait DFS. The radio can serve clients on an available non-DFS channel while a dedicated detector performs the Channel Availability Check (CAC) for a candidate DFS channel. It can switch to that channel after successful CAC, with a possible brief interruption.
 
-Radar detection still requires rejecting or leaving the affected channel. Zero-wait does not bypass CAC or guarantee a DFS channel will be selected; actual behavior depends on the device, driver, and regulatory conditions.
+A fixed 5 GHz channel disables dedicated Zero-Wait DFS and its background CAC. In either mode, 802.11h and regulatory DFS remain enabled. The driver must complete CAC before starting service on an uncleared DFS channel, monitor for radar during service, vacate an affected channel, and observe its non-occupancy period. DFS applies to the full occupied bandwidth. For example, channel 36 at `HE80` is a non-DFS control in Sweden, while channel 36 at `HE160` includes DFS subchannels.
+
+Applying a channel mode change in LuCI restarts the MediaTek wireless interfaces and reloads the DAT profile without a device reboot. Clients on both bands can briefly disconnect. The normal interface restart lets the driver carry its non-occupancy list across the change.
+
+### Hardware validation
+
+Use wired management and test both the GL-MT3000 and Zyxel EX5601-T0.
+
+1. Select manual channel 36 at `HE80` as a non-DFS control. On an uncleared channel 100, test `HE80` and `HE160` where allowed. Confirm the applicable CAC completes before the AP starts transmitting on the DFS channel using driver status and a passive capture.
+2. Select AUTO and verify that the driver starts dedicated background CAC and prepares alternative channels when eligible DFS candidates are available.
+3. Switch from AUTO to a fixed channel and back in LuCI. Verify that the dedicated detector stops in manual mode and resumes when AUTO is restored, and check that clients can reconnect on both bands.
+4. Use a compliant radar test setup or an observed radar event to confirm the radio vacates the affected channel in both modes. Verify that the channel remains unavailable for the required non-occupancy period, including after a normal channel mode change.
 
 ### MediaTek Wi-Fi security
 
