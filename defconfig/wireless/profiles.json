@@ -1,0 +1,56 @@
+{
+  "upstream_commit": "6b6cb49719cc3ec228ee373fe767ddf48c525a70",
+  "kernel": {
+    "version": "6.12.118",
+    "sha256": "08308460320e852ac0745b2be3c7ae1cd81bdad713506ed7d817ba1ec9e1a5a5"
+  },
+  "bundle": {
+    "repository": "TW641/MediaTek-MTK-SAEnguine-mt_wifi-Backport-Patches",
+    "tag": "v7.6.7.2-chasey-dev-k6.12.118-6b6cb497",
+    "tag_commit": "025a4d17894e80de0c7f89c5185fd7a666eb38b7",
+    "patch_count": 42,
+    "archive": "mt_wifi-7.6.7.2-chasey-dev-patches-7672.tar.gz",
+    "sha256": "f9f1b29062a20e8133128d95d97cb838dc2fe3d22b7314f1834ce9c9e4a34d99",
+    "checksums": "sha256sum.txt",
+    "checksums_sha256": "e065a53be897ae1a92f84aad7284f8606e6c0db487eb24dfb1baf9a14843cd16"
+  },
+  "wifi": {
+    "version": "7.6.7.2",
+    "archive": "mt79xx_20231229-4012a0.tar.xz",
+    "sha256": "763bfc104337ef5ff45602db0371141ecf59e5cfde6ef8614a8f16a3f2f274c6"
+  },
+  "conninfra": {
+    "version": "20231229",
+    "archive": "mt79xx_conninfra_20231229-f2fa25.tar.xz",
+    "sha256": "672929de84ff2828ab8caef7ae56b6b3aac91210d5700c568559ebfa2d3cd176"
+  },
+  "profiles": {
+    "standard": null,
+    "tw641-warp2025": {
+      "version": "20250408",
+      "archive": "warp_20250408-5f71ec.tar.xz",
+      "sha256": "0954055e165dcb71cd2703f07b0c2d521ca3e9c8968d2b17b68e8c9a7853f9b2",
+      "wo_firmware": {
+        "7981_WOCPU0_RAM_CODE_release.bin": "4690080d0dcb9b62feca0ab0ed61da32e9af175152e5448f40d9b7665f7feb81",
+        "7986_WOCPU0_RAM_CODE_release.bin": "34d0e00384dd660d1c03712ba8b7d0081075e1315530630f498e4537d785d14b",
+        "7986_WOCPU1_RAM_CODE_release.bin": "f8cd8b8a6379da6a5170a335b6a92388d0cd5c74d9f7a9a300d0d59d4be48781"
+      }
+    },
+    "tw641": {
+      "version": "20231229",
+      "archive": "warp_20231229-5f71ec.tar.xz",
+      "sha256": "e7e2c2221207f4e72ff7f839ddfa5d7fb87b1be86dee608838a94f26124e6aaf",
+      "source_url": "https://raw.githubusercontent.com/hanwckf/immortalwrt-mt798x/b2bb906cb163131a95c27a1c06e29e4d0559e312/dl",
+      "source_blob": "6b0ab97d77555ea154684f558bbe879559a8d118",
+      "wo_firmware": {
+        "7981_WOCPU0_RAM_CODE_release.bin": "0df7d055abc8a4b6e252d231593013c342c0117099d8435ada3feeb17dd67820",
+        "7986_WOCPU0_RAM_CODE_release.bin": "79a50d78d87e5390f6dcb1b5a4b113781d37d82b46c6b4ba806c974310507d5a",
+        "7986_WOCPU1_RAM_CODE_release.bin": "7924a4a6dec1c775eb50bc2557706e81e9b7f57366c57beb9b767918d1f8c186"
+      }
+    }
+  },
+  "devices": {
+    "glinet_gl-mt3000": {"chip": "mt7981", "radio_firmware": "mt7981-fw-20240823", "image": "bin"},
+    "zyxel_ex5601-t0-ubootmod": {"chip": "mt7986", "radio_firmware": "mt7986-fw-20240823", "image": "itb"}
+  }
+}

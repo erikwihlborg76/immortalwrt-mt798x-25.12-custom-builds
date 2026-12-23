@@ -9,13 +9,17 @@
 | Zyxel EX5601-T0 with OpenWrt U-Boot layout | `ex5601-t0` | `ubootmod` | `-squashfs-sysupgrade.itb` |
 | GL.iNet GL-MT3000 / Beryl AX | `gl-mt3000` | `standard` | `-squashfs-sysupgrade.bin` |
 
-Each device is built as both `ap` and `router` on three LAN subnets, for **six builds per device and 12 firmware archives per successful workflow run**. The [installation table](../README.md#installation) lists the management addresses.
+The full matrix builds each device as both `ap` and `router` on three LAN subnets, for **six builds per device and 12 firmware archives per successful full run**. Manual runs can select a subset. The [installation table](../README.md#installation) lists the management addresses.
 
 Firmware archives are named `<model>-<variant>-<role>-<ip>-<yymmdd>.zip`. The IP is the router's LAN address or the AP's management address. All archives in a run share the UTC date set before the firmware jobs start.
 
 Examples include `gl-mt3000-standard-ap-10.0.1.9-261215.zip` and `ex5601-t0-ubootmod-router-10.0.2.1-261215.zip`.
 
+Experimental archives insert the wireless profile before the date. For example, `ex5601-t0-ubootmod-ap-10.0.0.9-tw641-261223.zip` uses the Zyxel U-Boot layout and the experimental `tw641` wireless stack. The `standard` element in GL-MT3000 filenames still identifies its image layout.
+
 Each ZIP contains the device's sysupgrade image, `build.log`, the run's `source-lock.json` and `feeds.conf.lock`, and available metadata: `sha256sums`, `profiles.json`, `config.buildinfo`, `version.buildinfo`, and `feeds.buildinfo`. The source lock records the exact upstream and feed commits shared by all variants. The checksum list can also reference upstream outputs omitted from these minimal archives.
+
+Experimental ZIPs also include `final.config`, the package manifest, `wireless-stack-lock.json`, the TW641 checksum list, and `wireless-build-audit.json` with hashes of the verified image, modules, firmware and first-boot defaults. The source inputs artifact retains the verified patch bundle used by that run.
 
 ## Verify checksums
 

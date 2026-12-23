@@ -4,9 +4,31 @@ on:
   push:
     branches: [ main ]
     tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      wireless_profile:
+        description: Wireless stack
+        type: choice
+        default: standard
+        options: [standard, tw641-warp2025, tw641]
+      device:
+        description: Device profile
+        type: choice
+        default: all
+        options: [all, glinet_gl-mt3000, zyxel_ex5601-t0-ubootmod]
+      role:
+        description: Image role
+        type: choice
+        default: all
+        options: [all, ap, router]
+      lan_prefix:
+        description: LAN prefix (/24)
+        type: choice
+        default: all
+        options: [all, '10.0.0', '10.0.1', '10.0.2']
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'workflow_dispatch' && format('-manual-{0}-{1}-{2}-{3}', inputs.wireless_profile, inputs.device, inputs.role, inputs.lan_prefix) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -23,8 +45,9 @@ jobs:
   discover-configs:
     runs-on: ubuntu-22.04
     outputs:
-      config_dir: ${{ steps.find-config-dir.outputs.config_dir }}
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      count: ${{ steps.set-matrix.outputs.count }}
+      wireless_profile: ${{ steps.set-matrix.outputs.wireless_profile }}
       upstream_sha: ${{ steps.resolve-sources.outputs.upstream_sha }}
       archive_date: ${{ steps.set-archive-date.outputs.date }}
     steps:
@@ -37,18 +60,43 @@ jobs:
       - name: Test source locking without network access
         run: python3 -B tools/test-lock-build-sources.py
 
+      - name: Test wireless build profiles without network access
+        run: python3 -B tools/test-wireless-build.py
+
       - name: Test first-boot defaults
         run: sh tools/test-uci-defaults.sh
 
+      - name: Resolve build matrix
+        id: set-matrix
+        env:
+          WIRELESS_PROFILE: ${{ inputs.wireless_profile || 'standard' }}
+          DEVICE_FILTER: ${{ inputs.device || 'all' }}
+          ROLE_FILTER: ${{ inputs.role || 'all' }}
+          LAN_FILTER: ${{ inputs.lan_prefix || 'all' }}
+        run: |
+          python3 -B tools/wireless-build.py plan \
+            "$WIRELESS_PROFILE" "$DEVICE_FILTER" "$ROLE_FILTER" "$LAN_FILTER" \
+            "refs/heads/${BRANCH}" >> "$GITHUB_OUTPUT"
+
       - name: Resolve shared upstream and feed revisions
         id: resolve-sources
+        env:
+          UPSTREAM_REF: ${{ steps.set-matrix.outputs.upstream_ref }}
         run: |
           set -euo pipefail
           source_sha="$(python3 -B tools/lock-build-sources.py \
-            --repository "${REPO_URL}" --ref "refs/heads/${BRANCH}" \
+            --repository "${REPO_URL}" --ref "${UPSTREAM_REF}" \
             --checkout-dir "${RUNNER_TEMP}/locked-upstream" \
             --output-dir source-inputs)"
           echo "upstream_sha=${source_sha}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify and lock the experimental wireless stack
+        if: steps.set-matrix.outputs.wireless_profile != 'standard'
+        env:
+          WIRELESS_PROFILE: ${{ steps.set-matrix.outputs.wireless_profile }}
+        run: |
+          python3 -B tools/wireless-build.py lock "${RUNNER_TEMP}/locked-upstream" \
+            source-inputs "$WIRELESS_PROFILE"
 
       - name: Preserve source lock
         uses: actions/upload-artifact@v7
@@ -82,57 +130,8 @@ jobs:
           sh tools/test-mtwifi-converter.sh \
             "${RUNNER_TEMP}/locked-upstream" "${RUNNER_TEMP}/host-test-tools/bin/ucode"
 
-      - name: Detect config directory
-        id: find-config-dir
-        run: |
-          set -euo pipefail
-          if [ -d defconfig ]; then
-            echo "config_dir=defconfig" >> "$GITHUB_OUTPUT"
-          else
-            echo "No config directory found. Expected defconfig/."
-            exit 1
-          fi
-
-      - name: Find all device configs
-        id: set-matrix
-        run: |
-          set -euo pipefail
-          configs=()
-          CONFIG_DIR="${{ steps.find-config-dir.outputs.config_dir }}"
-
-          for f in "${CONFIG_DIR}"/*.config; do
-            [ -e "$f" ] || continue
-            base=$(basename "$f" .config)
-            if [ "$base" = "mt798x_baseline" ]; then
-              continue
-            fi
-            configs+=("\"$base\"")
-          done
-
-          if [ "${#configs[@]}" -eq 0 ]; then
-            echo "No device profiles found in ${CONFIG_DIR}/."
-            echo "Expected one or more '*.config' files other than mt798x_baseline.config."
-            exit 1
-          fi
-
-          echo "Found ${#configs[@]} profile(s):"
-          for profile in "${configs[@]}"; do
-            echo " - ${profile//\"/}"
-          done
-
-          echo "Build variants:"
-          echo " - ap"
-          echo " - router"
-
-          lan_prefixes='["10.0.0", "10.0.1", "10.0.2"]'
-          echo "LAN prefixes (/24): ${lan_prefixes}"
-
-          json=$(printf '{ "profile": [ %s ], "variant": [ "ap", "router" ], "lan_prefix": %s }' "$(IFS=,; echo "${configs[*]}")" "$lan_prefixes")
-          echo "Generated matrix JSON: $json"
-          echo "matrix=$json" >> "$GITHUB_OUTPUT"
-
   build:
-    name: ${{ matrix.profile }} / ${{ matrix.variant }}-${{ matrix.lan_prefix }}.${{ matrix.variant == 'ap' && '9' || '1' }}
+    name: ${{ matrix.profile }} / ${{ matrix.variant }}-${{ matrix.lan_prefix }}.${{ matrix.variant == 'ap' && '9' || '1' }}${{ needs.discover-configs.outputs.wireless_profile != 'standard' && format(' / {0}', needs.discover-configs.outputs.wireless_profile) || '' }}
     needs: discover-configs
     runs-on: ubuntu-22.04
 
@@ -142,8 +141,9 @@ jobs:
 
     env:
       # ---- LOCAL CUSTOMIZATION INPUTS ----
-      CONFIG_DIR: "${{ needs.discover-configs.outputs.config_dir }}"
+      CONFIG_DIR: defconfig
       UPSTREAM_SHA: "${{ needs.discover-configs.outputs.upstream_sha }}"
+      WIRELESS_PROFILE: "${{ needs.discover-configs.outputs.wireless_profile }}"
 
       # ---- TARGET / PROFILE ----
       OWRT_TARGET: "mediatek"
@@ -198,15 +198,15 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ env.WORKDIR }}/dl
-          key: dl-${{ runner.os }}-${{ env.BRANCH }}-${{ matrix.profile }}
+          key: dl-${{ runner.os }}-${{ env.BRANCH }}-${{ matrix.profile }}${{ env.WIRELESS_PROFILE != 'standard' && format('-{0}-{1}-{2}', env.WIRELESS_PROFILE, env.UPSTREAM_SHA, hashFiles('defconfig/wireless/profiles.json')) || '' }}
 
       - name: Cache ccache
         uses: actions/cache@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ runner.os }}-${{ matrix.profile }}-${{ github.sha }}
+          key: ccache-${{ env.WIRELESS_PROFILE != 'standard' && 'wireless-' || '' }}${{ runner.os }}-${{ matrix.profile }}-${{ env.WIRELESS_PROFILE != 'standard' && format('{0}-{1}-', env.WIRELESS_PROFILE, env.UPSTREAM_SHA) || '' }}${{ github.sha }}
           restore-keys: |
-            ccache-${{ runner.os }}-${{ matrix.profile }}-
+            ccache-${{ env.WIRELESS_PROFILE != 'standard' && 'wireless-' || '' }}${{ runner.os }}-${{ matrix.profile }}-${{ env.WIRELESS_PROFILE != 'standard' && format('{0}-{1}-', env.WIRELESS_PROFILE, env.UPSTREAM_SHA) || '' }}
 
       # ----------------- FEEDS -----------------------
 
@@ -221,6 +221,11 @@ jobs:
             --verify-checkout "${WORKDIR}" --lock "${GITHUB_WORKSPACE}/source-inputs/source-lock.json"
 
       # ---------------- PATCHES ----------------------
+
+      - name: Install verified driver package patches and select WARP
+        if: env.WIRELESS_PROFILE != 'standard'
+        run: |
+          python3 -B tools/wireless-build.py prepare "$WORKDIR" source-inputs "$WIRELESS_PROFILE"
 
       - name: Apply all patches from repo patches/
         run: |
@@ -285,6 +290,9 @@ jobs:
 
           # baseline first, then device-specific (device overrides baseline)
           cat "$BASE_CFG" "$DEV_CFG" > .config
+          if [ "$WIRELESS_PROFILE" != standard ]; then
+            python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" merge-config "$PROFILE" .config
+          fi
 
           echo "========== MERGED INPUT CONFIG =========="
           cat .config
@@ -294,6 +302,9 @@ jobs:
 
           # expand into full .config
           make defconfig
+          if [ "$WIRELESS_PROFILE" != standard ]; then
+            python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" verify-config "$PROFILE" .config "$DEV_CFG"
+          fi
 
           # Kconfig can silently drop unavailable symbols. Fail before a long
           # build if the requested device or SQM support was not selected.
@@ -321,11 +332,23 @@ jobs:
           set -euo pipefail
           cd "${WORKDIR}"
           {
-            make download -j"$(nproc)" || make download -j1 V=s
+            make download -j"$(nproc)" || make download -j1 V=s || exit 1
+            if [ "$WIRELESS_PROFILE" != standard ]; then
+              python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" verify-downloads \
+                "$WORKDIR" "${GITHUB_WORKSPACE}/source-inputs" "$WIRELESS_PROFILE" || exit 1
+              make package/mtk/drivers/conninfra/prepare package/mtk/drivers/warp/prepare \
+                package/mtk/drivers/mt_wifi/prepare -j1 V=s || exit 1
+            fi
 
             # run make, log output, and ensure failure is propagated
             time make -j"$(nproc)" V=sc
           } 2>&1 | tee build.log
+
+      - name: Verify experimental image and firmware provenance
+        if: env.WIRELESS_PROFILE != 'standard'
+        run: |
+          python3 -B tools/wireless-build.py verify-build "$WORKDIR" source-inputs \
+            "$WIRELESS_PROFILE" "$PROFILE" "$IMAGE_VARIANT" "$LAN_PREFIX"
 
       # ---------------- ARTIFACTS ---------------------
       
@@ -360,6 +383,13 @@ jobs:
           fi
           cp -v "${GITHUB_WORKSPACE}/source-inputs/source-lock.json" "$OUT/"
           cp -v "${GITHUB_WORKSPACE}/source-inputs/feeds.conf" "$OUT/feeds.conf.lock"
+          if [ "$WIRELESS_PROFILE" != standard ]; then
+            cp -v .config "$OUT/final.config"
+            cp -v wireless-build-audit.json "$OUT/"
+            cp -v "${GITHUB_WORKSPACE}/source-inputs/wireless-stack-lock.json" "$OUT/"
+            cp -v "${GITHUB_WORKSPACE}/source-inputs/sha256sum.txt" "$OUT/tw641-sha256sum.txt"
+            cp -v bin/targets/"$OWRT_TARGET"/"$OWRT_SUBTARGET"/*.manifest "$OUT/"
+          fi
 
           for img in "${SYSUP[@]}"; do
             dir="$(dirname "$img")"
@@ -383,13 +413,9 @@ jobs:
         id: firmware-name
         run: |
           set -euo pipefail
-          model="${PROFILE#*_}"
-          variant=standard
-          if [[ "$model" == *-ubootmod ]]; then
-            model="${model%-ubootmod}"
-            variant=ubootmod
-          fi
-          echo "name=${model}-${variant}-${IMAGE_VARIANT}-${LAN_IP}-${ARCHIVE_DATE}" >> "$GITHUB_OUTPUT"
+          name="$(python3 -B tools/wireless-build.py artifact-name \
+            "$PROFILE" "$IMAGE_VARIANT" "$LAN_PREFIX" "$WIRELESS_PROFILE" "$ARCHIVE_DATE")"
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: Upload minimal firmware artifacts
         uses: actions/upload-artifact@v7
@@ -403,13 +429,17 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: build-diagnostics-${{ env.PROFILE }}-${{ env.IMAGE_VARIANT }}-${{ env.LAN_IP }}
+          name: build-diagnostics-${{ env.PROFILE }}-${{ env.IMAGE_VARIANT }}-${{ env.LAN_IP }}${{ env.WIRELESS_PROFILE != 'standard' && format('-{0}', env.WIRELESS_PROFILE) || '' }}
           path: |
             ${{ env.WORKDIR }}/build.log
             ${{ env.WORKDIR }}/.config
             ${{ env.WORKDIR }}/bin/targets/${{ env.OWRT_TARGET }}/${{ env.OWRT_SUBTARGET }}/*.buildinfo
+            ${{ env.WORKDIR }}/bin/targets/${{ env.OWRT_TARGET }}/${{ env.OWRT_SUBTARGET }}/*.manifest
+            ${{ env.WORKDIR }}/wireless-build-audit.json
             source-inputs/source-lock.json
             source-inputs/feeds.conf
+            source-inputs/wireless-stack-lock.json
+            source-inputs/sha256sum.txt
           include-hidden-files: true
           overwrite: true
           if-no-files-found: warn
@@ -424,6 +454,8 @@ jobs:
       contents: write
     env:
       ARCHIVE_DATE: "${{ needs.discover-configs.outputs.archive_date }}"
+      WIRELESS_PROFILE: "${{ needs.discover-configs.outputs.wireless_profile }}"
+      EXPECTED_ARTIFACTS: "${{ needs.discover-configs.outputs.count }}"
     steps:
       - name: Download shared source lock
         uses: actions/download-artifact@v7
@@ -441,6 +473,9 @@ jobs:
           short_sha="${GITHUB_SHA::7}"
           tag="build-${build_date}-${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}-${short_sha}"
           title="ImmortalWrt build ${build_date}.${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT} (${short_sha})"
+          if [ "$WIRELESS_PROFILE" != standard ]; then
+            title="$title [experimental: $WIRELESS_PROFILE]"
+          fi
           upstream_sha="$(python3 -c 'import json; print(json.load(open("source-inputs/source-lock.json"))["upstream"]["commit"])')"
 
           {
@@ -456,9 +491,10 @@ jobs:
           - Commit: ${GITHUB_SHA}
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           - Upstream source: ${REPO_URL}@${upstream_sha} (branch ${BRANCH})
+          - Wireless profile: ${WIRELESS_PROFILE}
           - Source lock and exact feed revisions are included in each firmware archive.
 
-          Each device has an AP and a router build for each of these /24 networks:
+          The full matrix covers both roles and these /24 networks. Manual runs can select a subset.
 
           | LAN subnet | Router LAN / AP gateway and DNS | AP management address |
           | --- | --- | --- |
@@ -470,6 +506,9 @@ jobs:
 
           [MediaTek Wi-Fi security review](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/configuration.md#mediatek-wi-fi-security)
           EOF
+          if [ "$WIRELESS_PROFILE" != standard ]; then
+            printf '\nExperimental wireless stack. Security coverage and hardware stability remain under evaluation.\n' >> release-notes.md
+          fi
 
       - name: Download firmware artifacts
         uses: actions/download-artifact@v7
@@ -486,8 +525,8 @@ jobs:
           shopt -s nullglob
           artifact_dirs=(downloaded-artifacts/*-"${ARCHIVE_DATE}"/)
 
-          if [ "${#artifact_dirs[@]}" -eq 0 ]; then
-            echo "ERROR: No firmware artifacts were downloaded."
+          if [ "${#artifact_dirs[@]}" -ne "$EXPECTED_ARTIFACTS" ]; then
+            echo "ERROR: Expected $EXPECTED_ARTIFACTS firmware artifacts, found ${#artifact_dirs[@]}."
             exit 1
           fi
 

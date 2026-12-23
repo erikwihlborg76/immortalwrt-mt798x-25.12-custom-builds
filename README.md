@@ -25,6 +25,8 @@ For AP mode, connect the uplink to a **LAN port**, keep `.9` free on the existin
 
 **Defaults reapply after every flash, including upgrades that preserve settings. Wi-Fi AP security resets to WPA2-PSK with the key `password123`; change it after flashing.** The Wi-Fi country defaults to `SE` (Sweden); configure it for your location.
 
+Automatic builds use the standard wireless stack. [Manual builds](docs/building.md#wireless-profiles) also offer two experimental TW641-inspired stacks and can target a single device, role, and subnet.
+
 ## Documentation
 
 | Page | Contents |
