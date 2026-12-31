@@ -91,9 +91,11 @@ The workflow builds one wireless profile per run. Push and tag builds select `st
 
 | Workflow input `wireless_profile` | MTWiFi host driver | Radio firmware | Conninfra | WARP source |
 | --- | --- | --- | --- | --- |
-| `standard` | 7.6.7.3 from the device config | Current device config | Current Chasey-dev package | Current Chasey-dev package |
+| `standard` | Chasey-dev device defconfig at the locked revision | Chasey-dev device defconfig at the locked revision | Current Chasey-dev package | Current Chasey-dev package |
 | `tw641-warp2025` | 7.6.7.2 with the pinned TW641 package patches | Chipset-specific 2024-08-23 | 20231229 | 20250408 |
 | `tw641` | 7.6.7.2 with the pinned TW641 package patches | Chipset-specific 2024-08-23 | 20231229 | 20231229 |
+
+Standard builds read `defconfig/mt7981-ax3000.config` for the GL-MT3000 and `defconfig/mt7986-ax6000.config` for the Zyxel from the run's locked Chasey-dev checkout. They import the enabled `CONFIG_MTK_MT_WIFI_DRIVER_VERSION_*` option, the enabled firmware option for the device's chipset, and its `CONFIG_MTK_MT_WIFI_FIRMWARE_PATH_*` value. The workflow checks the selections after `make defconfig` and fails the build if a selection is missing or conflicts. The local device configs supply the remaining board-specific settings.
 
 Once this workflow is available in the repository, open **Actions → immortalwrt-matrix-build → Run workflow** and select the values below. The equivalent commands build one AP image per run on `10.0.0.0/24`, with management at `10.0.0.9`.
 
@@ -119,7 +121,7 @@ python3 -B tools/wireless-build.py prepare "$tree" "$inputs" "$profile"
 python3 -B tools/apply-build-patches.py "$tree" patches
 ```
 
-For a local compile, follow the workflow from **Install first-boot configuration** through **Verify experimental image and firmware provenance**. The Linux OpenWrt build dependencies and the profile-specific config overlay are required. Source-level validation applied the Wi-Fi and Conninfra patches with zero fuzz and zero offsets and both WARP patch sets with zero fuzz and two patches at line offsets per stack. Full image compilation and board tests remain pending.
+For a local compile, follow the workflow from **Install first-boot configuration** through **Verify experimental image and firmware provenance**. The Linux OpenWrt build dependencies and the profile-specific config overlay are required. Source-level validation applied the Wi-Fi and Conninfra patches with zero fuzz and zero offsets and both WARP patch sets with zero fuzz and two patches at line offsets per stack. The Zyxel AP build for `tw641-warp2025` on `10.0.1.0/24` compiled and passed image and firmware provenance checks. Other experimental image builds and board tests remain pending. [Zyxel build job](https://github.com/erikwihlborg76/immortalwrt-mt798x-25.12-custom-builds/actions/runs/51308219070/job/158500822883).
 
 ## Local checks
 
@@ -129,7 +131,7 @@ Choose checks for the affected behavior and run commands from the repository roo
 | --- | --- |
 | Agent instructions or documentation | Check local links, commands and factual claims against implementation; run `git diff --check` and inspect new/untracked files too |
 | Source locking or patch helper | `python3 -B tools/test-lock-build-sources.py` covers local Git fixtures, locked revisions and patch encoding/failure handling |
-| Wireless stack selection | `python3 -B tools/test-wireless-build.py` covers matrix inputs, filenames, pinned sources, config overlays and archive validation |
+| Wireless stack selection and release metadata | `python3 -B tools/test-wireless-build.py` covers matrix inputs, filenames, pinned sources, config overlays, archive validation and component summaries |
 | Upstream preparation | `python3 -B tools/test-prepare-upstream.py` covers local repositories, offline reuse, ref/lock selection, refreshes, effective patches, history and protection of local changes |
 | UCI defaults | `sh -n uci-defaults/ap`, `sh -n uci-defaults/router`, `sh tools/test-uci-defaults.sh`, and the native UCI integration checks below |
 | Country/DFS converter patches | Apply patches to the relevant source revision and run the native converter checks below |

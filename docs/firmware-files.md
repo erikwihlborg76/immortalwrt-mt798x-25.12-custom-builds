@@ -19,6 +19,8 @@ Experimental archives insert the wireless profile before the date. For example, 
 
 Each ZIP contains the device's sysupgrade image, `build.log`, the run's `source-lock.json` and `feeds.conf.lock`, and available metadata: `sha256sums`, `profiles.json`, `config.buildinfo`, `version.buildinfo`, and `feeds.buildinfo`. The source lock records the exact upstream and feed commits shared by all variants. The checksum list can also reference upstream outputs omitted from these minimal archives.
 
+The **Wi-Fi and networking components** table in each draft release summarizes the wireless driver, radio firmware, WARP, Conninfra, kernel, HNAT, SQM and CAKE versions for the included devices. Each ZIP includes `build-components.json` with the full package versions from the device's image manifest and the radio firmware bundle ID from the expanded build configuration. The radio date identifies the selected bundle, and the WARP date identifies the package that supplies its offload firmware. HNAT and SQM entries describe what is included in the image. See [SQM configuration](configuration.md#sqm) for runtime settings.
+
 Experimental ZIPs also include `final.config`, the package manifest, `wireless-stack-lock.json`, the TW641 checksum list, and `wireless-build-audit.json` with hashes of the verified image, modules, firmware and first-boot defaults. The source inputs artifact retains the verified patch bundle used by that run.
 
 ## Verify checksums

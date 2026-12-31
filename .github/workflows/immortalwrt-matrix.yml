@@ -48,6 +48,7 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
       count: ${{ steps.set-matrix.outputs.count }}
       wireless_profile: ${{ steps.set-matrix.outputs.wireless_profile }}
+      single_artifact: ${{ steps.set-matrix.outputs.single_artifact }}
       upstream_sha: ${{ steps.resolve-sources.outputs.upstream_sha }}
       archive_date: ${{ steps.set-archive-date.outputs.date }}
     steps:
@@ -73,10 +74,11 @@ jobs:
           DEVICE_FILTER: ${{ inputs.device || 'all' }}
           ROLE_FILTER: ${{ inputs.role || 'all' }}
           LAN_FILTER: ${{ inputs.lan_prefix || 'all' }}
+          ARCHIVE_DATE: ${{ steps.set-archive-date.outputs.date }}
         run: |
           python3 -B tools/wireless-build.py plan \
             "$WIRELESS_PROFILE" "$DEVICE_FILTER" "$ROLE_FILTER" "$LAN_FILTER" \
-            "refs/heads/${BRANCH}" >> "$GITHUB_OUTPUT"
+            "refs/heads/${BRANCH}" --archive-date "$ARCHIVE_DATE" >> "$GITHUB_OUTPUT"
 
       - name: Resolve shared upstream and feed revisions
         id: resolve-sources
@@ -289,9 +291,12 @@ jobs:
           echo "Using device config: $DEV_CFG"
 
           # baseline first, then device-specific (device overrides baseline)
-          cat "$BASE_CFG" "$DEV_CFG" > .config
-          if [ "$WIRELESS_PROFILE" != standard ]; then
-            python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" merge-config "$PROFILE" .config
+          { cat "$BASE_CFG"; printf '\n'; cat "$DEV_CFG"; } > .config
+          WIRELESS_TOOL="${GITHUB_WORKSPACE}/tools/wireless-build.py"
+          if [ "$WIRELESS_PROFILE" = standard ]; then
+            python3 -B "$WIRELESS_TOOL" merge-standard-config "$WORKDIR" "$PROFILE" .config
+          else
+            python3 -B "$WIRELESS_TOOL" merge-config "$PROFILE" .config
           fi
 
           echo "========== MERGED INPUT CONFIG =========="
@@ -302,8 +307,10 @@ jobs:
 
           # expand into full .config
           make defconfig
-          if [ "$WIRELESS_PROFILE" != standard ]; then
-            python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" verify-config "$PROFILE" .config "$DEV_CFG"
+          if [ "$WIRELESS_PROFILE" = standard ]; then
+            python3 -B "$WIRELESS_TOOL" verify-standard-config "$WORKDIR" "$PROFILE" .config
+          else
+            python3 -B "$WIRELESS_TOOL" verify-config "$PROFILE" .config "$DEV_CFG"
           fi
 
           # Kconfig can silently drop unavailable symbols. Fail before a long
@@ -376,6 +383,8 @@ jobs:
 
           echo "Found sysupgrade images:"
           printf ' - %s\n' "${SYSUP[@]}"
+
+          python3 -B "${GITHUB_WORKSPACE}/tools/wireless-build.py" collect-components "$WORKDIR" "$PROFILE" "$OUT"
 
           # Copy build log (global)
           if [ -f "${WORKDIR}/build.log" ]; then
@@ -457,6 +466,8 @@ jobs:
       WIRELESS_PROFILE: "${{ needs.discover-configs.outputs.wireless_profile }}"
       EXPECTED_ARTIFACTS: "${{ needs.discover-configs.outputs.count }}"
     steps:
+      - uses: actions/checkout@v5
+
       - name: Download shared source lock
         uses: actions/download-artifact@v7
         with:
@@ -493,18 +504,6 @@ jobs:
           - Upstream source: ${REPO_URL}@${upstream_sha} (branch ${BRANCH})
           - Wireless profile: ${WIRELESS_PROFILE}
           - Source lock and exact feed revisions are included in each firmware archive.
-
-          The full matrix covers both roles and these /24 networks. Manual runs can select a subset.
-
-          | LAN subnet | Router LAN / AP gateway and DNS | AP management address |
-          | --- | --- | --- |
-          | 10.0.0.0/24 | 10.0.0.1 | 10.0.0.9 |
-          | 10.0.1.0/24 | 10.0.1.1 | 10.0.1.9 |
-          | 10.0.2.0/24 | 10.0.2.1 | 10.0.2.9 |
-
-          Connect the AP uplink to a LAN port. Defaults are reapplied even when preserving settings during sysupgrade.
-
-          [MediaTek Wi-Fi security review](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/configuration.md#mediatek-wi-fi-security)
           EOF
           if [ "$WIRELESS_PROFILE" != standard ]; then
             printf '\nExperimental wireless stack. Security coverage and hardware stability remain under evaluation.\n' >> release-notes.md
@@ -513,10 +512,12 @@ jobs:
       - name: Download firmware artifacts
         uses: actions/download-artifact@v7
         with:
+          # A single artifact is extracted directly into path, even with merge-multiple disabled.
+          name: ${{ needs.discover-configs.outputs.single_artifact }}
           pattern: "*-${{ env.ARCHIVE_DATE }}"
-          path: downloaded-artifacts
+          path: downloaded-artifacts/${{ needs.discover-configs.outputs.single_artifact }}
 
-      - name: Package release assets
+      - name: Add component versions and package release assets
         shell: bash
         run: |
           set -euo pipefail
@@ -529,6 +530,24 @@ jobs:
             echo "ERROR: Expected $EXPECTED_ARTIFACTS firmware artifacts, found ${#artifact_dirs[@]}."
             exit 1
           fi
+
+          python3 -B tools/wireless-build.py release-components "${artifact_dirs[@]}" >> release-notes.md
+          cat >> release-notes.md <<EOF
+
+          [SQM configuration](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/configuration.md#sqm) · [MediaTek Wi-Fi security review](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/configuration.md#mediatek-wi-fi-security)
+
+          ## LAN defaults
+
+          The full matrix covers both roles and these /24 networks. Manual runs can select a subset.
+
+          | LAN subnet | Router LAN / AP gateway and DNS | AP management address |
+          | --- | --- | --- |
+          | 10.0.0.0/24 | 10.0.0.1 | 10.0.0.9 |
+          | 10.0.1.0/24 | 10.0.1.1 | 10.0.1.9 |
+          | 10.0.2.0/24 | 10.0.2.1 | 10.0.2.9 |
+
+          Connect the AP uplink to a LAN port. Defaults are reapplied even when preserving settings during sysupgrade.
+          EOF
 
           for dir in "${artifact_dirs[@]}"; do
             asset="${GITHUB_WORKSPACE}/release-assets/$(basename "$dir").zip"
